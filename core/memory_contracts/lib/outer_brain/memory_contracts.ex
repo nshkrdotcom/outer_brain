@@ -23,6 +23,8 @@ defmodule OuterBrain.MemoryContracts do
     Vocabulary
   }
 
+  alias OuterBrain.{MemoryProvenance, MemoryRecord, MemoryTombstone, RetrievalSnapshot}
+
   @type error :: {:error, term()}
 
   @spec redaction_levels() :: [atom()]
@@ -75,6 +77,24 @@ defmodule OuterBrain.MemoryContracts do
 
   @spec memory_candidate(map() | MemoryCandidate.t()) :: {:ok, MemoryCandidate.t()} | error()
   def memory_candidate(attrs), do: MemoryCandidate.new(attrs)
+
+  @spec durable_memory_classes() :: [MemoryRecord.memory_class()]
+  def durable_memory_classes, do: MemoryRecord.classes()
+
+  @spec memory_provenance(map() | MemoryProvenance.t()) ::
+          {:ok, MemoryProvenance.t()} | error()
+  def memory_provenance(attrs), do: MemoryProvenance.new(attrs)
+
+  @spec memory_record(map() | MemoryRecord.t()) :: {:ok, MemoryRecord.t()} | error()
+  def memory_record(attrs), do: MemoryRecord.new(attrs)
+
+  @spec retrieval_snapshot(map() | RetrievalSnapshot.t()) ::
+          {:ok, RetrievalSnapshot.t()} | error()
+  def retrieval_snapshot(attrs), do: RetrievalSnapshot.new(attrs)
+
+  @spec memory_tombstone(map() | MemoryTombstone.t()) ::
+          {:ok, MemoryTombstone.t()} | error()
+  def memory_tombstone(attrs), do: MemoryTombstone.new(attrs)
 
   @spec fetch_value(map(), atom()) :: term()
   def fetch_value(attrs, field), do: Validator.fetch_value(attrs, field)

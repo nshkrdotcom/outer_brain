@@ -1,8 +1,9 @@
 # OuterBrain Memory Engine
 
-Memory-default episodic, semantic, and working memory store implementation.
-Durable adapters are registered explicitly and rejected when missing; no
-durable adapter is selected implicitly.
+Durable facade for the demanded working and episodic memory classes.
+`OuterBrain.Persistence.Store` owns PostgreSQL truth, immutable retrieval
+snapshots, deletion facts, and rebuildable index state. There is no in-memory
+production adapter or fallback.
 
 ## Persistence Documentation
 

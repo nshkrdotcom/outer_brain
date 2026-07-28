@@ -10,15 +10,24 @@ defmodule OuterBrain.Persistence.SchemaPreflight do
     outer_brain_artifact_descriptors
     outer_brain_artifact_payloads
     outer_brain_semantic_contexts
+    outer_brain_memory_index_revisions
+    outer_brain_memory_records
+    outer_brain_memory_tombstones
+    outer_brain_memory_index_entries
+    outer_brain_retrieval_snapshots
   )
   @required_indexes ~w(
     outer_brain_semantic_contexts_reference_search_idx
+    outer_brain_memory_active_lookup_idx
   )
   @required_triggers ~w(
     outer_brain_artifact_descriptors_immutable
     outer_brain_artifact_payloads_immutable
     outer_brain_reply_publications_immutable
     outer_brain_semantic_contexts_immutable
+    outer_brain_memory_records_immutable
+    outer_brain_memory_tombstones_immutable
+    outer_brain_retrieval_snapshots_immutable
   )
 
   @spec check(module()) :: :ok | {:error, term()}

@@ -7,6 +7,10 @@ context-budget decisions.
 The package is pattern-engine-free and carries refs, hashes, bounded excerpts, and
 policy names only. Raw memory bodies are rejected at construction boundaries.
 
+The demanded durable slice additionally defines ref-only working/episodic
+memory records, provenance, immutable retrieval snapshots, and deletion facts.
+It does not activate the unused memory taxonomy.
+
 `OuterBrain.MemoryContracts` is the stable public facade. Individual
 contracts live in focused modules under `OuterBrain.MemoryContracts` for
 identity refs, evidence refs, redaction/access policy, context-budget facts,

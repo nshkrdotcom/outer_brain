@@ -11,6 +11,10 @@ Canonical durable tables include:
 - `outer_brain_artifact_descriptors`
 - `outer_brain_artifact_payloads`
 - `outer_brain_semantic_contexts`
+- `outer_brain_memory_records`
+- `outer_brain_memory_tombstones`
+- `outer_brain_retrieval_snapshots`
+- rebuildable `outer_brain_memory_index_entries`
 
 This package owns the canonical write path for those rows. In-memory runtime
 state may mirror hot rows, but it does not own truth.

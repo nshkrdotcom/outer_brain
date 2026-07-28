@@ -9,6 +9,7 @@ defmodule OuterBrain.Persistence.Store do
 
   alias GroundPlane.Boundary.Codec
   alias GroundPlane.Contracts.ArtifactDescriptor
+  alias OuterBrain.{MemoryRecord, MemoryTombstone, RetrievalSnapshot}
   alias OuterBrain.Contracts.{Lease, SemanticFailure}
 
   alias OuterBrain.Journal.Tables.{
@@ -21,6 +22,7 @@ defmodule OuterBrain.Persistence.Store do
     ArtifactAccess,
     ArtifactDescriptorRepository,
     ArtifactPayloadRepository,
+    DemandedMemoryRepository,
     JournalRepository,
     LeaseRepository,
     ProfilePolicy,
@@ -250,6 +252,103 @@ defmodule OuterBrain.Persistence.Store do
     |> SemanticFailureRepository.list(tenant_id, session_id)
   end
 
+  @doc """
+  Appends one immutable working or episodic memory record and its rebuildable
+  index entry in the same owner transaction.
+  """
+  @spec record_memory(MemoryRecord.t(), keyword()) ::
+          {:ok, MemoryRecord.t()} | {:error, term()}
+  def record_memory(%MemoryRecord{} = record, opts \\ []) do
+    with {:ok, indexed_at} <- datetime_option(opts, :indexed_at, record.recorded_at) do
+      opts
+      |> TenantOptions.repo()
+      |> DemandedMemoryRepository.record(
+        TenantOptions.tenant_id!(opts),
+        record,
+        indexed_at
+      )
+    end
+  end
+
+  @spec fetch_memory(String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, MemoryRecord.t()} | :error
+  def fetch_memory(tenant_ref, subject_ref, memory_ref, opts \\ [])
+      when is_binary(tenant_ref) and is_binary(subject_ref) and is_binary(memory_ref) do
+    opts
+    |> TenantOptions.repo()
+    |> DemandedMemoryRepository.fetch(tenant_ref, subject_ref, memory_ref)
+  end
+
+  @doc """
+  Retrieves active demanded memory and persists the exact ordered refs in an
+  immutable snapshot. Reusing a snapshot ref returns its original pinned
+  result; it never observes a later index revision.
+  """
+  @spec retrieve_memories(String.t(), String.t(), keyword()) ::
+          {:ok, %{snapshot: RetrievalSnapshot.t(), memories: [MemoryRecord.t()]}}
+          | {:error, term()}
+  def retrieve_memories(subject_ref, query_digest, opts \\ [])
+      when is_binary(subject_ref) and is_binary(query_digest) and is_list(opts) do
+    tenant_ref = TenantOptions.tenant_id!(opts)
+
+    with {:ok, snapshot_ref} <- required_option_ref(opts, :snapshot_ref),
+         {:ok, classes} <- demanded_classes(Keyword.get(opts, :classes, MemoryRecord.classes())),
+         {:ok, limit} <- retrieval_limit(Keyword.get(opts, :limit, 20)),
+         {:ok, created_at} <- datetime_option(opts, :created_at) do
+      opts
+      |> TenantOptions.repo()
+      |> DemandedMemoryRepository.retrieve(
+        tenant_ref,
+        subject_ref,
+        query_digest,
+        snapshot_ref,
+        classes,
+        limit,
+        created_at
+      )
+    end
+  end
+
+  @spec fetch_retrieval_snapshot(String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, %{snapshot: RetrievalSnapshot.t(), memories: [MemoryRecord.t()]}}
+          | :error
+          | {:error, term()}
+  def fetch_retrieval_snapshot(tenant_ref, subject_ref, snapshot_ref, opts \\ [])
+      when is_binary(tenant_ref) and is_binary(subject_ref) and is_binary(snapshot_ref) do
+    opts
+    |> TenantOptions.repo()
+    |> DemandedMemoryRepository.fetch_snapshot(tenant_ref, subject_ref, snapshot_ref)
+  end
+
+  @doc """
+  Appends a deletion fact and removes only the derived index entry. Canonical
+  memory and prior snapshots remain immutable and inspectable.
+  """
+  @spec tombstone_memory(MemoryTombstone.t(), keyword()) ::
+          {:ok, %{tombstone: MemoryTombstone.t(), index_revision: pos_integer()}}
+          | {:error, term()}
+  def tombstone_memory(%MemoryTombstone{} = tombstone, opts \\ []) do
+    opts
+    |> TenantOptions.repo()
+    |> DemandedMemoryRepository.tombstone(TenantOptions.tenant_id!(opts), tombstone)
+  end
+
+  @doc "Rebuilds the noncanonical memory index from records minus tombstones."
+  @spec rebuild_memory_index(String.t(), keyword()) ::
+          {:ok, %{index_revision: pos_integer(), indexed_count: non_neg_integer()}}
+          | {:error, term()}
+  def rebuild_memory_index(subject_ref, opts \\ []) when is_binary(subject_ref) do
+    with {:ok, indexed_at} <- datetime_option(opts, :indexed_at) do
+      opts
+      |> TenantOptions.repo()
+      |> DemandedMemoryRepository.rebuild_index(
+        TenantOptions.tenant_id!(opts),
+        subject_ref,
+        indexed_at
+      )
+    end
+  end
+
   defp record_artifact(repo, tenant_ref, %ImmutableArtifact{} = artifact) do
     with {:ok, _descriptor} <-
            ArtifactDescriptorRepository.record(repo, tenant_ref, artifact.descriptor),
@@ -355,4 +454,46 @@ defmodule OuterBrain.Persistence.Store do
         :ok
     end
   end
+
+  defp required_option_ref(opts, key) do
+    case Keyword.get(opts, key) do
+      value when is_binary(value) and value != "" -> {:ok, value}
+      _other -> {:error, {:missing_required_option, key}}
+    end
+  end
+
+  defp demanded_classes(classes) when is_list(classes) and classes != [] do
+    normalized =
+      classes
+      |> Enum.map(fn
+        "working" -> :working
+        "episodic" -> :episodic
+        class -> class
+      end)
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    if Enum.all?(normalized, &(&1 in MemoryRecord.classes())) do
+      {:ok, normalized}
+    else
+      {:error, :unsupported_memory_class}
+    end
+  end
+
+  defp demanded_classes(_classes), do: {:error, :unsupported_memory_class}
+
+  defp retrieval_limit(limit) when is_integer(limit) and limit > 0 and limit <= 100,
+    do: {:ok, limit}
+
+  defp retrieval_limit(_limit), do: {:error, :invalid_memory_retrieval_limit}
+
+  defp datetime_option(opts, key, default \\ nil) do
+    case Keyword.get(opts, key, default || DateTime.utc_now()) do
+      %DateTime{} = value -> {:ok, normalize_datetime(value)}
+      _other -> {:error, {:invalid_datetime_option, key}}
+    end
+  end
+
+  defp normalize_datetime(%DateTime{microsecond: {microsecond, _precision}} = value),
+    do: %{value | microsecond: {microsecond, 6}}
 end

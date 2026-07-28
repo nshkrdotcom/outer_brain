@@ -6,16 +6,13 @@ OuterBrain Memory Engine owns OuterBrain semantic, memory, authority, runtime, o
 
 ## Available Tiers
 
-- `:mickey_mouse`: memory or ref-only default. No restart durability claim.
-- `:memory_debug`: memory or ref-only with redacted debug evidence only.
-- `:local_restart_safe`: supported only when this package or a named adapter package owns a local durable store and preflight proof.
-- `:integration_postgres`: supported only when a named Postgres or AshPostgres adapter and migration proof are configured.
-- `:ops_durable`: supported only for Temporal-owning runtime packages after explicit substrate proof.
-- `:full_debug_tracked`: supported only when durable storage and redacted debug capture are both explicitly preflighted.
+- `:durable_redacted`: the only production tier, backed by
+  `OuterBrain.Persistence.Store` and its migrated PostgreSQL schema.
 
 ## Default Tier
 
-The default tier is `:mickey_mouse`. It is memory-only or ref-only and is lost on restart unless this package explicitly states that a local durable adapter has been selected by the caller.
+There is no implicit default. The production host must compose the durable
+OuterBrain repository and pass its preflight before memory operations run.
 
 ## Capture Levels
 
@@ -23,7 +20,9 @@ Supported capture levels are `:off`, `:metadata`, `:refs_only`, `:redacted_debug
 
 ## Supported Adapters
 
-Memory/ref-only semantic evidence by default.
+`OuterBrain.Persistence.Store` is the sole production adapter. It persists
+working/episodic records, immutable retrieval snapshots, tombstones, and a
+derived index that can be rebuilt from canonical rows.
 
 ## Unsupported Adapters
 
@@ -36,14 +35,7 @@ Configuration is explicit caller data first, package option second, release prof
 ## Example Config
 
 ```elixir
-# Default deterministic profile.
-[persistence_profile: :mickey_mouse]
-
-# Redacted in-memory debug profile.
-[persistence_profile: :memory_debug, capture_level: :redacted_debug]
-
-# Durable opt-in example. The caller must also pass adapter capability and preflight proof.
-[persistence_profile: :integration_postgres]
+[profile: :durable_redacted, repo: OuterBrain.Persistence.Repo]
 ```
 
 ## Test Commands
@@ -54,7 +46,8 @@ cd core/memory_engine && mix test; root mix ci
 
 ## Lost-On-Restart Claims
 
-`:mickey_mouse` and `:memory_debug` data is lost on BEAM or process restart unless the package explicitly says a local durable adapter was selected. Memory profiles may prove semantics, validation, and receipt shape; they do not prove restart durability.
+No production memory truth is process-local. Caller-owned ETS recall caches
+remain nonauthoritative and may be discarded on restart.
 
 ## Valid Durability Claims
 
@@ -74,4 +67,6 @@ Evidence stores opaque refs, stable redacted ids, hashes, bounded metadata, clai
 
 ## Migration And Preflight Behavior
 
-No raw durable schema ownership in this package.
+`outer_brain_persistence` owns the migrations and fails durable preflight when
+the memory tables, active-lookup index, immutability triggers, or migration
+versions are missing.
