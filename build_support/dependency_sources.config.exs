@@ -3,6 +3,11 @@ siblings_root = Path.expand("..", repo_root)
 
 %{
   deps: %{
+    blitz: %{
+      hex: "~> 0.3.0",
+      default_order: [:hex],
+      publish_order: [:hex]
+    },
     ground_plane_contracts: %{
       path: Path.join(siblings_root, "ground_plane/core/ground_plane_contracts"),
       github: %{
@@ -41,6 +46,11 @@ siblings_root = Path.expand("..", repo_root)
       github: %{repo: "nshkrdotcom/mezzanine", branch: "main", subdir: "core/eval_engine"},
       hex: "~> 0.1.0",
       default_order: [:path, :github, :hex],
+      publish_order: [:hex]
+    },
+    weld: %{
+      hex: "~> 0.8.2",
+      default_order: [:hex],
       publish_order: [:hex]
     }
   }
