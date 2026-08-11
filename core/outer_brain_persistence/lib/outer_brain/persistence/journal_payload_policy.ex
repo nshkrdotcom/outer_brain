@@ -12,34 +12,34 @@ defmodule OuterBrain.Persistence.JournalPayloadPolicy do
   def validate(payload) when is_map(payload), do: validate_value(payload)
 
   defp validate_value(map) when is_map(map) do
-    Enum.reduce_while(map, :ok, fn {key, value}, :ok ->
-      case normalize_key(key) do
-        {:ok, normalized_key} ->
-          if MapSet.member?(@forbidden_keys, normalized_key) do
-            {:halt, {:error, {:forbidden_journal_payload_key, normalized_key}}}
-          else
-            case validate_value(value) do
-              :ok -> {:cont, :ok}
-              {:error, _reason} = error -> {:halt, error}
-            end
-          end
-
-        :error ->
-          {:halt, {:error, :invalid_journal_payload_key}}
-      end
-    end)
+    Enum.reduce_while(map, :ok, &validate_entry/2)
   end
 
   defp validate_value(list) when is_list(list) do
     Enum.reduce_while(list, :ok, fn value, :ok ->
-      case validate_value(value) do
-        :ok -> {:cont, :ok}
-        {:error, _reason} = error -> {:halt, error}
-      end
+      value |> validate_value() |> reduce_result()
     end)
   end
 
   defp validate_value(_value), do: :ok
+
+  defp validate_entry({key, value}, :ok) do
+    case normalize_key(key) do
+      {:ok, normalized_key} -> validate_entry_value(normalized_key, value)
+      :error -> {:halt, {:error, :invalid_journal_payload_key}}
+    end
+  end
+
+  defp validate_entry_value(normalized_key, value) do
+    if MapSet.member?(@forbidden_keys, normalized_key) do
+      {:halt, {:error, {:forbidden_journal_payload_key, normalized_key}}}
+    else
+      value |> validate_value() |> reduce_result()
+    end
+  end
+
+  defp reduce_result(:ok), do: {:cont, :ok}
+  defp reduce_result({:error, _reason} = error), do: {:halt, error}
 
   defp normalize_key(key) when is_binary(key), do: {:ok, String.downcase(key)}
 

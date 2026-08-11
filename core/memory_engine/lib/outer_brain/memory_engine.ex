@@ -8,8 +8,7 @@ defmodule OuterBrain.MemoryEngine do
   fallback.
   """
 
-  alias OuterBrain.{MemoryRecord, MemoryTombstone, RetrievalSnapshot}
-  alias OuterBrain.MemoryContracts
+  alias OuterBrain.{MemoryContracts, MemoryRecord, MemoryTombstone, RetrievalSnapshot}
   alias OuterBrain.Persistence.Store
 
   @spec posture() :: map()

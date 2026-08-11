@@ -9,14 +9,15 @@ defmodule OuterBrain.Persistence.Store do
 
   alias GroundPlane.Boundary.Codec
   alias GroundPlane.Contracts.ArtifactDescriptor
-  alias OuterBrain.{MemoryRecord, MemoryTombstone, RetrievalSnapshot}
-  alias OuterBrain.Contracts.{Lease, SemanticFailure}
+  alias OuterBrain.Contracts.{Lease, SemanticContextProvenance, SemanticFailure}
 
   alias OuterBrain.Journal.Tables.{
     RecoveryTaskRecord,
     ReplyPublicationRecord,
     SemanticJournalEntryRecord
   }
+
+  alias OuterBrain.{MemoryRecord, MemoryTombstone, RetrievalSnapshot}
 
   alias OuterBrain.Persistence.{
     ArtifactAccess,
@@ -40,6 +41,13 @@ defmodule OuterBrain.Persistence.Store do
     ReplyContinuation
   }
 
+  @type semantic_context_record :: %{
+          provenance: SemanticContextProvenance.t(),
+          context_artifact_descriptor: ArtifactDescriptor.t(),
+          prompt_artifact_descriptor: ArtifactDescriptor.t(),
+          lineage: map()
+        }
+
   @spec preflight(keyword() | map()) :: :ok | {:error, term()}
   def preflight(opts \\ []), do: ProfilePolicy.preflight(opts)
 
@@ -53,24 +61,7 @@ defmodule OuterBrain.Persistence.Store do
     repo = TenantOptions.repo(opts)
     tenant_ref = TenantOptions.tenant_id!(opts)
 
-    case repo.transaction(fn ->
-           with :ok <- require_prompt_tenant(prompt, tenant_ref),
-                {:ok, _context_artifact} <-
-                  record_artifact(repo, tenant_ref, prompt.context_artifact),
-                {:ok, _prompt_artifact} <-
-                  record_artifact(repo, tenant_ref, prompt.prompt_artifact),
-                {:ok, provenance} <-
-                  SemanticContextRepository.record(
-                    repo,
-                    tenant_ref,
-                    prompt.provenance,
-                    prompt_lineage(prompt)
-                  ) do
-             %{prompt | provenance: provenance}
-           else
-             {:error, reason} -> repo.rollback(reason)
-           end
-         end) do
+    case repo.transaction(fn -> record_prompt_context_transaction(repo, tenant_ref, prompt) end) do
       {:ok, %PromptContext{} = persisted} -> {:ok, persisted}
       {:error, reason} -> {:error, reason}
     end
@@ -88,39 +79,7 @@ defmodule OuterBrain.Persistence.Store do
     tenant_ref = TenantOptions.tenant_id!(opts)
 
     case repo.transaction(fn ->
-           with :ok <- require_continuation_tenant(continuation, tenant_ref),
-                {:ok, previous} <-
-                  fetch_required_semantic(repo, tenant_ref, continuation.previous_semantic_ref),
-                :ok <- validate_previous_prompt(previous, continuation),
-                {:ok, _reply_artifact} <-
-                  record_artifact(repo, tenant_ref, continuation.reply_artifact),
-                {:ok, _next_context_artifact} <-
-                  record_artifact(repo, tenant_ref, continuation.next_context_artifact),
-                {:ok, next_provenance} <-
-                  SemanticContextRepository.record(
-                    repo,
-                    tenant_ref,
-                    continuation.next_provenance,
-                    continuation_lineage(continuation)
-                  ),
-                publication <-
-                  ReplyPublicationRepository.record_in_transaction(
-                    repo,
-                    tenant_ref,
-                    continuation.publication,
-                    publication_lineage(continuation)
-                  ),
-                {:ok, _journal_entry} <-
-                  JournalRepository.append(
-                    repo,
-                    tenant_ref,
-                    publication_journal_entry(continuation, publication)
-                  ) do
-             %{continuation | publication: publication, next_provenance: next_provenance}
-           else
-             {:error, reason} -> repo.rollback(reason)
-             :error -> repo.rollback(:previous_semantic_context_not_found)
-           end
+           publish_reply_continuation_transaction(repo, tenant_ref, continuation)
          end) do
       {:ok, %ReplyContinuation{} = persisted} -> {:ok, persisted}
       {:error, reason} -> {:error, reason}
@@ -138,7 +97,7 @@ defmodule OuterBrain.Persistence.Store do
   end
 
   @spec fetch_semantic_context(String.t(), String.t(), keyword()) ::
-          {:ok, SemanticContextRepository.record()} | :error
+          {:ok, semantic_context_record()} | :error
   def fetch_semantic_context(tenant_ref, semantic_ref, opts \\ [])
       when is_binary(tenant_ref) and is_binary(semantic_ref) do
     opts
@@ -147,7 +106,7 @@ defmodule OuterBrain.Persistence.Store do
   end
 
   @spec search_semantic_contexts(String.t(), String.t(), keyword()) ::
-          [SemanticContextRepository.record()]
+          [semantic_context_record()]
   def search_semantic_contexts(tenant_ref, query, opts \\ [])
       when is_binary(tenant_ref) and is_binary(query) do
     opts
@@ -351,9 +310,62 @@ defmodule OuterBrain.Persistence.Store do
 
   defp record_artifact(repo, tenant_ref, %ImmutableArtifact{} = artifact) do
     with {:ok, _descriptor} <-
-           ArtifactDescriptorRepository.record(repo, tenant_ref, artifact.descriptor),
-         {:ok, artifact} <- ArtifactPayloadRepository.record(repo, tenant_ref, artifact) do
-      {:ok, artifact}
+           ArtifactDescriptorRepository.record(repo, tenant_ref, artifact.descriptor) do
+      ArtifactPayloadRepository.record(repo, tenant_ref, artifact)
+    end
+  end
+
+  defp record_prompt_context_transaction(repo, tenant_ref, prompt) do
+    with :ok <- require_prompt_tenant(prompt, tenant_ref),
+         {:ok, _context_artifact} <-
+           record_artifact(repo, tenant_ref, prompt.context_artifact),
+         {:ok, _prompt_artifact} <-
+           record_artifact(repo, tenant_ref, prompt.prompt_artifact),
+         {:ok, provenance} <-
+           SemanticContextRepository.record(
+             repo,
+             tenant_ref,
+             prompt.provenance,
+             prompt_lineage(prompt)
+           ) do
+      %{prompt | provenance: provenance}
+    else
+      {:error, reason} -> repo.rollback(reason)
+    end
+  end
+
+  defp publish_reply_continuation_transaction(repo, tenant_ref, continuation) do
+    with :ok <- require_continuation_tenant(continuation, tenant_ref),
+         {:ok, previous} <-
+           fetch_required_semantic(repo, tenant_ref, continuation.previous_semantic_ref),
+         :ok <- validate_previous_prompt(previous, continuation),
+         {:ok, _reply_artifact} <-
+           record_artifact(repo, tenant_ref, continuation.reply_artifact),
+         {:ok, _next_context_artifact} <-
+           record_artifact(repo, tenant_ref, continuation.next_context_artifact),
+         {:ok, next_provenance} <-
+           SemanticContextRepository.record(
+             repo,
+             tenant_ref,
+             continuation.next_provenance,
+             continuation_lineage(continuation)
+           ),
+         publication <-
+           ReplyPublicationRepository.record_in_transaction(
+             repo,
+             tenant_ref,
+             continuation.publication,
+             publication_lineage(continuation)
+           ),
+         {:ok, _journal_entry} <-
+           JournalRepository.append(
+             repo,
+             tenant_ref,
+             publication_journal_entry(continuation, publication)
+           ) do
+      %{continuation | publication: publication, next_provenance: next_provenance}
+    else
+      {:error, reason} -> repo.rollback(reason)
     end
   end
 

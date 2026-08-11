@@ -96,16 +96,7 @@ defmodule OuterBrain.Persistence.ReplyPublicationRepository do
   defp verify_idempotent(repo, schema, publication, lineage) do
     expected = ReplyPublicationMapper.to_schema_attrs(schema.tenant_id, publication, lineage)
 
-    exact? =
-      schema.publication_id == expected.publication_id and
-        schema.causal_unit_id == expected.causal_unit_id and
-        schema.phase == expected.phase and schema.state == expected.state and
-        schema.dedupe_key == expected.dedupe_key and schema.body == expected.body and
-        ReplyBodyBoundary.equivalent_ref?(schema.body_ref, expected.body_ref) and
-        schema.run_ref == expected.run_ref and schema.turn_ref == expected.turn_ref and
-        schema.attempt_ref == expected.attempt_ref and
-        schema.reply_artifact_ref == expected.reply_artifact_ref and
-        schema.next_semantic_ref == expected.next_semantic_ref
+    exact? = exact_publication?(schema, expected)
 
     if exact? do
       ReplyPublicationMapper.from_schema(schema)
@@ -120,6 +111,23 @@ defmodule OuterBrain.Persistence.ReplyPublicationRepository do
          }}
       )
     end
+  end
+
+  defp exact_publication?(schema, expected) do
+    Enum.all?([
+      schema.publication_id == expected.publication_id,
+      schema.causal_unit_id == expected.causal_unit_id,
+      schema.phase == expected.phase,
+      schema.state == expected.state,
+      schema.dedupe_key == expected.dedupe_key,
+      schema.body == expected.body,
+      ReplyBodyBoundary.equivalent_ref?(schema.body_ref, expected.body_ref),
+      schema.run_ref == expected.run_ref,
+      schema.turn_ref == expected.turn_ref,
+      schema.attempt_ref == expected.attempt_ref,
+      schema.reply_artifact_ref == expected.reply_artifact_ref,
+      schema.next_semantic_ref == expected.next_semantic_ref
+    ])
   end
 
   defp latest_query(repo, tenant_id, causal_unit_id) do

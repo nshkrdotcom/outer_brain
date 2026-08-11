@@ -4,7 +4,7 @@ defmodule OuterBrain.Persistence.ArtifactPayloadRepository do
   import Ecto.Query
 
   alias GroundPlane.Boundary.Codec
-  alias OuterBrain.Persistence.ArtifactAccess
+  alias OuterBrain.Persistence.{ArtifactAccess, ArtifactDescriptorMapper}
   alias OuterBrain.Persistence.Schemas.{ArtifactDescriptor, ArtifactPayload}
   alias OuterBrain.Prompting.ImmutableArtifact
 
@@ -65,7 +65,7 @@ defmodule OuterBrain.Persistence.ArtifactPayloadRepository do
       true ->
         {:ok,
          %{
-           descriptor: OuterBrain.Persistence.ArtifactDescriptorMapper.from_schema(descriptor),
+           descriptor: ArtifactDescriptorMapper.from_schema(descriptor),
            payload: payload.payload
          }}
     end

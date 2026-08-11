@@ -135,24 +135,23 @@ defmodule OuterBrain.Prompting.ImmutableArtifact do
       if MapSet.member?(@private_reasoning_keys, normalized_key) do
         {:halt, {:error, {:private_reasoning_artifact_key, normalized_key}}}
       else
-        case reject_private_reasoning(nested) do
-          :ok -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
+        nested |> reject_private_reasoning() |> reduce_private_reasoning_result()
       end
     end)
   end
 
   defp reject_private_reasoning(list) when is_list(list) do
     Enum.reduce_while(list, :ok, fn nested, :ok ->
-      case reject_private_reasoning(nested) do
-        :ok -> {:cont, :ok}
-        {:error, _reason} = error -> {:halt, error}
-      end
+      nested |> reject_private_reasoning() |> reduce_private_reasoning_result()
     end)
   end
 
   defp reject_private_reasoning(_value), do: :ok
+
+  defp reduce_private_reasoning_result(:ok), do: {:cont, :ok}
+
+  defp reduce_private_reasoning_result({:error, _reason} = error),
+    do: {:halt, error}
 
   defp required_string(attrs, field) do
     case value(attrs, field) do

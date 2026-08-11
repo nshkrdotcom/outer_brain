@@ -16,11 +16,7 @@ defmodule OuterBrain.Examples.ConsoleChat do
         now: DateTime.from_unix!(1_800_000_800),
         epoch: 1,
         ttl_seconds: 30
-      ] ++
-        case Keyword.fetch(opts, :lease_store) do
-          {:ok, lease_store} -> [lease_store: lease_store]
-          :error -> []
-        end
+      ]
 
     {:ok, _lease_status, lease} =
       HostSurface.open_session("session_console", "console_host", session_opts)

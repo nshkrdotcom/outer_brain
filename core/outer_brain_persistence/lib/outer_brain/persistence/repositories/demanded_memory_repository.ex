@@ -17,15 +17,17 @@ defmodule OuterBrain.Persistence.DemandedMemoryRepository do
   @spec record(module(), String.t(), MemoryRecord.t(), DateTime.t()) ::
           {:ok, MemoryRecord.t()} | {:error, term()}
   def record(repo, tenant_ref, %MemoryRecord{} = record, %DateTime{} = indexed_at) do
-    transact(repo, fn ->
-      with :ok <- require_record_scope(record, tenant_ref),
-           :ok <- require_owner_managed_fields(record) do
-        case fetch_record_schema(repo, record.memory_ref, lock: true) do
-          nil -> insert_record(repo, record, indexed_at)
-          schema -> verify_record_replay(repo, schema, record)
-        end
+    transact(repo, fn -> record_in_transaction(repo, tenant_ref, record, indexed_at) end)
+  end
+
+  defp record_in_transaction(repo, tenant_ref, record, indexed_at) do
+    with :ok <- require_record_scope(record, tenant_ref),
+         :ok <- require_owner_managed_fields(record) do
+      case fetch_record_schema(repo, record.memory_ref, lock: true) do
+        nil -> insert_record(repo, record, indexed_at)
+        schema -> verify_record_replay(repo, schema, record)
       end
-    end)
+    end
   end
 
   @spec fetch(module(), String.t(), String.t(), String.t()) ::
@@ -83,20 +85,19 @@ defmodule OuterBrain.Persistence.DemandedMemoryRepository do
         limit: limit
       })
 
+    request = %{
+      tenant_ref: tenant_ref,
+      subject_ref: subject_ref,
+      query_digest: query_digest,
+      snapshot_ref: snapshot_ref,
+      classes: classes,
+      limit: limit
+    }
+
     transact(repo, fn ->
       case fetch_snapshot_schema(repo, snapshot_ref, lock: true) do
         nil ->
-          create_snapshot(
-            repo,
-            tenant_ref,
-            subject_ref,
-            query_digest,
-            snapshot_ref,
-            request_digest,
-            classes,
-            limit,
-            created_at
-          )
+          create_snapshot(repo, request, request_digest, created_at)
 
         snapshot ->
           verify_snapshot_replay(
@@ -130,25 +131,27 @@ defmodule OuterBrain.Persistence.DemandedMemoryRepository do
           {:ok, %{tombstone: MemoryTombstone.t(), index_revision: pos_integer()}}
           | {:error, term()}
   def tombstone(repo, tenant_ref, %MemoryTombstone{} = tombstone) do
-    transact(repo, fn ->
-      with :ok <- require_tombstone_scope(tombstone, tenant_ref),
-           %MemoryRecordSchema{} <-
-             fetch_scoped_record_schema(
-               repo,
-               tombstone.tenant_ref,
-               tombstone.subject_ref,
-               tombstone.memory_ref,
-               lock: true
-             ) do
-        case fetch_tombstone_schema(repo, tombstone, lock: true) do
-          nil -> insert_tombstone(repo, tombstone)
-          schema -> verify_tombstone_replay(repo, schema, tombstone)
-        end
-      else
-        nil -> {:error, :memory_record_not_found}
-        {:error, reason} -> {:error, reason}
+    transact(repo, fn -> tombstone_in_transaction(repo, tenant_ref, tombstone) end)
+  end
+
+  defp tombstone_in_transaction(repo, tenant_ref, tombstone) do
+    with :ok <- require_tombstone_scope(tombstone, tenant_ref),
+         %MemoryRecordSchema{} <-
+           fetch_scoped_record_schema(
+             repo,
+             tombstone.tenant_ref,
+             tombstone.subject_ref,
+             tombstone.memory_ref,
+             lock: true
+           ) do
+      case fetch_tombstone_schema(repo, tombstone, lock: true) do
+        nil -> insert_tombstone(repo, tombstone)
+        schema -> verify_tombstone_replay(repo, schema, tombstone)
       end
-    end)
+    else
+      nil -> {:error, :memory_record_not_found}
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   @spec rebuild_index(module(), String.t(), String.t(), DateTime.t()) ::
@@ -195,26 +198,24 @@ defmodule OuterBrain.Persistence.DemandedMemoryRepository do
     end
   end
 
-  defp create_snapshot(
-         repo,
-         tenant_ref,
-         subject_ref,
-         query_digest,
-         snapshot_ref,
-         request_digest,
-         classes,
-         limit,
-         created_at
-       ) do
-    revision = positive_locked_revision(repo, tenant_ref, subject_ref)
-    records = indexed_active_records(repo, tenant_ref, subject_ref, classes, limit)
+  defp create_snapshot(repo, request, request_digest, created_at) do
+    revision = positive_locked_revision(repo, request.tenant_ref, request.subject_ref)
+
+    records =
+      indexed_active_records(
+        repo,
+        request.tenant_ref,
+        request.subject_ref,
+        request.classes,
+        request.limit
+      )
 
     with {:ok, snapshot} <-
            RetrievalSnapshot.new(%{
-             snapshot_ref: snapshot_ref,
-             tenant_ref: tenant_ref,
-             subject_ref: subject_ref,
-             query_digest: query_digest,
+             snapshot_ref: request.snapshot_ref,
+             tenant_ref: request.tenant_ref,
+             subject_ref: request.subject_ref,
+             query_digest: request.query_digest,
              memory_refs: Enum.map(records, & &1.memory_ref),
              index_revision: revision,
              created_at: created_at
@@ -535,14 +536,17 @@ defmodule OuterBrain.Persistence.DemandedMemoryRepository do
   end
 
   defp transact(repo, fun) do
-    case repo.transaction(fn ->
-           case fun.() do
-             {:error, reason} -> repo.rollback(reason)
-             result -> result
-           end
-         end) do
-      {:ok, result} -> {:ok, result}
-      {:error, reason} -> {:error, reason}
+    repo.transaction(fn -> transaction_value(repo, fun) end)
+    |> normalize_transaction()
+  end
+
+  defp transaction_value(repo, fun) do
+    case fun.() do
+      {:error, reason} -> repo.rollback(reason)
+      result -> result
     end
   end
+
+  defp normalize_transaction({:ok, result}), do: {:ok, result}
+  defp normalize_transaction({:error, reason}), do: {:error, reason}
 end

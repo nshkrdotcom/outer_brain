@@ -109,8 +109,11 @@ defmodule DependencySources do
 
   def config!(repo_root \\ Path.dirname(__DIR__)) do
     case config(repo_root) do
-      {:ok, config} -> config
-      :error -> raise File.Error, reason: :enoent, action: "read file", path: config_path(repo_root)
+      {:ok, config} ->
+        config
+
+      :error ->
+        raise File.Error, reason: :enoent, action: "read file", path: config_path(repo_root)
     end
   end
 
@@ -196,7 +199,7 @@ defmodule DependencySources do
         nil
 
       entries ->
-        apps = entries |> Enum.map(&to_string(&1.app)) |> Enum.join(", ")
+        apps = Enum.map_join(entries, ", ", &to_string(&1.app))
         "[dependency_sources] local path source in use for: #{apps}"
     end
   end

@@ -89,19 +89,19 @@ defmodule OuterBrain.ContextABI.Validator do
   @spec string_ref_list(map(), atom(), [String.t()]) ::
           {:ok, [String.t()]} | {:error, Failure.t()}
   def string_ref_list(attrs, field, allowed_prefixes) do
-    with {:ok, values} <- string_list(attrs, field) do
-      values
-      |> Enum.reduce_while(:ok, fn value, :ok ->
-        case validate_ref_scheme(value, field, allowed_prefixes) do
-          :ok -> {:cont, :ok}
-          error -> {:halt, error}
-        end
-      end)
-      |> case do
-        :ok -> {:ok, values}
-        error -> error
-      end
+    with {:ok, values} <- string_list(attrs, field),
+         :ok <- validate_ref_list(values, field, allowed_prefixes) do
+      {:ok, values}
     end
+  end
+
+  defp validate_ref_list(values, field, allowed_prefixes) do
+    Enum.reduce_while(values, :ok, fn value, :ok ->
+      case validate_ref_scheme(value, field, allowed_prefixes) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   @spec optional_map(map(), atom()) :: {:ok, map()} | {:error, Failure.t()}

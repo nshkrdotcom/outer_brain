@@ -35,9 +35,9 @@ refs; it never indexes prompt or provider bodies.
 Production hosts supervise
 `{OuterBrain.Persistence.DurableSupervisor, profile: :durable_redacted,
 repo_options: [...]}`. This is the only production composition: it starts the
-canonical Repo and fails startup unless the live schema has every required
+canonical Ecto repository and fails startup unless the live schema has every required
 table and migration. Missing, disabled, and memory profiles are rejected.
-Deterministic tests may start `OuterBrain.Persistence.Repo` directly against an
+Deterministic tests may start the repository directly against an
 isolated container; no test memory repository is compiled into production.
 
 Dockerized Postgres test support uses a bounded readiness awaiter. Startup

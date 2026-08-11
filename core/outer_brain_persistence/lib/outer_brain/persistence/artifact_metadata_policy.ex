@@ -9,9 +9,8 @@ defmodule OuterBrain.Persistence.ArtifactMetadataPolicy do
   @spec validate(ArtifactDescriptor.t()) :: :ok | {:error, term()}
   def validate(%ArtifactDescriptor{} = descriptor) do
     with :ok <- reject_forbidden_key(descriptor.provenance),
-         :ok <- reject_forbidden_key(descriptor.retention),
-         :ok <- validate_location_ref(descriptor.location_ref) do
-      :ok
+         :ok <- reject_forbidden_key(descriptor.retention) do
+      validate_location_ref(descriptor.location_ref)
     end
   end
 
@@ -19,29 +18,24 @@ defmodule OuterBrain.Persistence.ArtifactMetadataPolicy do
     Enum.reduce_while(map, :ok, fn {key, value}, :ok ->
       normalized_key = key |> to_string() |> String.downcase()
 
-      cond do
-        MapSet.member?(@forbidden_keys, normalized_key) ->
-          {:halt, {:error, {:secret_artifact_metadata_key, normalized_key}}}
-
-        true ->
-          case reject_forbidden_key(value) do
-            :ok -> {:cont, :ok}
-            {:error, _reason} = error -> {:halt, error}
-          end
+      if MapSet.member?(@forbidden_keys, normalized_key) do
+        {:halt, {:error, {:secret_artifact_metadata_key, normalized_key}}}
+      else
+        reduce_result(reject_forbidden_key(value))
       end
     end)
   end
 
   defp reject_forbidden_key(list) when is_list(list) do
     Enum.reduce_while(list, :ok, fn value, :ok ->
-      case reject_forbidden_key(value) do
-        :ok -> {:cont, :ok}
-        {:error, _reason} = error -> {:halt, error}
-      end
+      value |> reject_forbidden_key() |> reduce_result()
     end)
   end
 
   defp reject_forbidden_key(_value), do: :ok
+
+  defp reduce_result(:ok), do: {:cont, :ok}
+  defp reduce_result({:error, _reason} = error), do: {:halt, error}
 
   defp validate_location_ref(nil), do: :ok
 

@@ -6,7 +6,7 @@ defmodule OuterBrain.MemoryRecord do
   This record carries its digest and provenance, never the raw body.
   """
 
-  alias OuterBrain.{MemoryProvenance, MemoryContracts.Validator}
+  alias OuterBrain.{MemoryContracts.Validator, MemoryProvenance}
 
   @classes [:working, :episodic]
 

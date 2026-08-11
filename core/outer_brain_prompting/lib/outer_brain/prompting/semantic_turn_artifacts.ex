@@ -14,7 +14,10 @@ defmodule OuterBrain.Prompting.SemanticTurnArtifacts do
   alias OuterBrain.Prompting.ImmutableArtifact
 
   defmodule PromptContext do
-    @moduledoc false
+    @moduledoc """
+    Immutable context and prompt-manifest artifacts prepared for a governed
+    model turn, together with their durable semantic provenance and lineage.
+    """
     @enforce_keys [
       :provenance,
       :context_artifact,
@@ -30,7 +33,10 @@ defmodule OuterBrain.Prompting.SemanticTurnArtifacts do
   end
 
   defmodule ReplyContinuation do
-    @moduledoc false
+    @moduledoc """
+    Normalized reply publication and next-context artifacts prepared for one
+    atomic persistence transaction.
+    """
     @enforce_keys [
       :publication,
       :reply_artifact,
@@ -437,14 +443,16 @@ defmodule OuterBrain.Prompting.SemanticTurnArtifacts do
   defp normalize_refs(_refs), do: {:error, :invalid_artifact_refs}
 
   defp require_strings(attrs, fields) do
-    case Enum.find(fields, fn field ->
-           case value(attrs, field) do
-             value when is_binary(value) -> String.trim(value) == ""
-             _other -> true
-           end
-         end) do
+    case Enum.find(fields, &missing_string?(attrs, &1)) do
       nil -> :ok
       field -> {:error, {:missing_semantic_artifact_field, field}}
+    end
+  end
+
+  defp missing_string?(attrs, field) do
+    case value(attrs, field) do
+      value when is_binary(value) -> String.trim(value) == ""
+      _other -> true
     end
   end
 

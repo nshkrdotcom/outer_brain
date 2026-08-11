@@ -35,9 +35,8 @@ defmodule OuterBrain.Persistence.SchemaPreflight do
     with :ok <- require_running(repo),
          :ok <- require_tables(repo),
          :ok <- require_indexes(repo),
-         :ok <- require_triggers(repo),
-         :ok <- require_migrations(repo) do
-      :ok
+         :ok <- require_triggers(repo) do
+      require_migrations(repo)
     end
   rescue
     exception -> {:error, {:repository_preflight_failed, exception.__struct__}}
