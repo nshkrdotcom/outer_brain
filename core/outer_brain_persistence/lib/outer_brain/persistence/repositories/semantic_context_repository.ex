@@ -8,7 +8,7 @@ defmodule OuterBrain.Persistence.SemanticContextRepository do
   alias OuterBrain.Persistence.{ArtifactDescriptorRepository, SemanticContextMapper}
   alias OuterBrain.Persistence.Schemas.SemanticContext
 
-  @type record :: %{
+  @type semantic_context_record :: %{
           provenance: SemanticContextProvenance.t(),
           context_artifact_descriptor: GroundPlane.Contracts.ArtifactDescriptor.t(),
           prompt_artifact_descriptor: GroundPlane.Contracts.ArtifactDescriptor.t(),
@@ -28,7 +28,7 @@ defmodule OuterBrain.Persistence.SemanticContextRepository do
     end
   end
 
-  @spec fetch(module(), String.t(), String.t()) :: {:ok, record()} | :error
+  @spec fetch(module(), String.t(), String.t()) :: {:ok, semantic_context_record()} | :error
   def fetch(repo, tenant_ref, semantic_ref) do
     SemanticContext
     |> where(
@@ -39,7 +39,8 @@ defmodule OuterBrain.Persistence.SemanticContextRepository do
     |> map_record(repo, tenant_ref)
   end
 
-  @spec search(module(), String.t(), String.t(), pos_integer()) :: [record()]
+  @spec search(module(), String.t(), String.t(), pos_integer()) ::
+          [semantic_context_record()]
   def search(repo, tenant_ref, query, limit)
       when is_binary(tenant_ref) and is_binary(query) and is_integer(limit) and limit > 0 do
     normalized_query = String.trim(query)
