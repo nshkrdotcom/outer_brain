@@ -1,7 +1,3 @@
-unless Code.ensure_loaded?(DependencySources) do
-  Code.require_file("dependency_sources.exs", __DIR__)
-end
-
 Code.require_file("workspace_contract.exs", __DIR__)
 
 defmodule OuterBrain.Build.WeldContract do
@@ -9,12 +5,10 @@ defmodule OuterBrain.Build.WeldContract do
 
   alias OuterBrain.Build.WorkspaceContract
 
-  @repo_root Path.expand("..", __DIR__)
-
   @manifest_dependencies [
-    :ground_plane_contracts,
-    :jido_integration_provider_classification,
-    :mezzanine_eval_engine
+    ground_plane_contracts: [requirement: "~> 0.1.0", opts: []],
+    jido_integration_provider_classification: [requirement: "~> 0.1.0", opts: []],
+    mezzanine_eval_engine: [requirement: "~> 0.1.0", opts: []]
   ]
 
   @artifact_docs [
@@ -54,7 +48,7 @@ defmodule OuterBrain.Build.WeldContract do
           "examples/direct_citadel_action"
         ]
       ],
-      dependencies: dependencies(),
+      dependencies: @manifest_dependencies,
       artifacts: [
         outer_brain_contracts: artifact()
       ]
@@ -83,39 +77,6 @@ defmodule OuterBrain.Build.WeldContract do
     ]
   end
 
-  defp dependencies do
-    Enum.map(@manifest_dependencies, fn app ->
-      {app, manifest_dependency(app)}
-    end)
-  end
-
-  defp manifest_dependency(app) do
-    config = Map.fetch!(dependency_configs(), app)
-    github = Map.fetch!(config, :github)
-
-    [opts: github_opts(github)]
-  end
-
-  defp dependency_configs do
-    {config, _binding} =
-      @repo_root
-      |> Path.join("build_support/dependency_sources.config.exs")
-      |> Code.eval_file()
-
-    Map.new(config[:deps], fn {app, dep_config} -> {app, Map.new(dep_config)} end)
-  end
-
-  defp github_opts(github) do
-    github = Map.new(github)
-    repo = Map.fetch!(github, :repo)
-
-    opts =
-      github
-      |> Map.take([:branch, :ref, :tag, :subdir])
-      |> Enum.sort_by(fn {key, _value} -> key end)
-
-    Keyword.merge([github: repo], opts)
-  end
 end
 
 OuterBrain.Build.WeldContract.manifest()

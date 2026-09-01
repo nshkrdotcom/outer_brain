@@ -46,11 +46,12 @@ Do not invent raw `temporal server start-dev` commands for normal work. Do not r
 
 ## Dependency Sources
 
-- Dependency source selection is handled by `build_support/dependency_sources.exs` and `build_support/dependency_sources.config.exs`.
-- Local dependency overrides use `.dependency_sources.local.exs`.
-- Dependency source selection must not use environment variables.
-- Same-repo workspace package paths may stay in their local `mix.exs` files; cross-repo dependencies that need fallback behavior belong in the dependency-source manifest.
-- Weld checks helper drift, dependency-source manifests, clone/publish checks, and publish order for this repo; keep the committed dependency on the released Hex Weld line.
+- Cross-repository dependency source selection is handled by Mix Workspace Ops through
+  the tuple-first `workspace_dep/1` seam in each consuming `mix.exs`.
+- Keep every committed fallback tuple valid for standalone Mix use. Operator source
+  preferences belong in the MWO operator ledger, not in repository-local source files.
+- Same-repo workspace package paths may stay in their local `mix.exs` files.
+- Keep the committed dependency on the released Hex Weld line for package projection.
 
 ## Runtime Env
 

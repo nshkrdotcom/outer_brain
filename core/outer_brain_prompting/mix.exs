@@ -1,6 +1,4 @@
-unless Code.ensure_loaded?(DependencySources) do
-  Code.require_file("../../build_support/dependency_sources.exs", __DIR__)
-end
+if bootstrap = System.get_env("MIX_WORKSPACE_OPS_BOOTSTRAP"), do: Code.require_file(bootstrap)
 
 defmodule OuterBrain.Prompting.MixProject do
   use Mix.Project
@@ -34,7 +32,7 @@ defmodule OuterBrain.Prompting.MixProject do
 
   defp deps do
     [
-      DependencySources.dep(:ground_plane_contracts, @repo_root),
+      workspace_dep({:ground_plane_contracts, "~> 0.1.0"}),
       {:outer_brain_context_abi, path: "../context_abi"},
       {:outer_brain_contracts, path: "../outer_brain_contracts"},
       {:outer_brain_core, path: "../outer_brain_core"},
@@ -44,6 +42,12 @@ defmodule OuterBrain.Prompting.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40.1", only: :dev, runtime: false}
     ]
+  end
+
+  defp workspace_dep(committed) do
+    if function_exported?(MixWorkspaceOpsBootstrap, :dep, 2),
+      do: apply(MixWorkspaceOpsBootstrap, :dep, [committed, @repo_root]),
+      else: committed
   end
 
   defp docs do
