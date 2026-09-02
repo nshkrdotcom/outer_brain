@@ -1,5 +1,3 @@
-if bootstrap = System.get_env("MIX_WORKSPACE_OPS_BOOTSTRAP"), do: Code.require_file(bootstrap)
-
 Code.require_file("build_support/workspace_contract.exs", __DIR__)
 
 defmodule OuterBrain.Workspace.MixProject do
@@ -49,18 +47,12 @@ defmodule OuterBrain.Workspace.MixProject do
 
   defp deps do
     [
-      workspace_dep({:blitz, "~> 0.3.0", runtime: false}),
-      workspace_dep({:weld, "~> 0.8.2", only: [:dev, :test], runtime: false}),
+      {:blitz, "~> 0.3.0", runtime: false},
+      {:weld, "~> 0.8.2", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40.1", only: :dev, runtime: false}
     ]
-  end
-
-  defp workspace_dep(committed) do
-    if function_exported?(MixWorkspaceOpsBootstrap, :dep, 2),
-      do: apply(MixWorkspaceOpsBootstrap, :dep, [committed, __DIR__]),
-      else: committed
   end
 
   defp aliases do
