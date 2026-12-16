@@ -121,7 +121,7 @@ governed effect through product-safe AppKit projections.
 The cross-stack diagnostic proof is owned by StackLab:
 
 ```bash
-cd /home/home/p/g/n/stack_lab
+cd ../stack_lab
 MIX_ENV=test mix stack_lab.synapse.staged_live.v1 --json
 ```
 
@@ -236,18 +236,18 @@ This project is licensed under the MIT License.
 
 ## Temporal developer environment
 
-Temporal runtime development is managed from `/home/home/p/g/n/mezzanine`
+Temporal runtime development is managed from `mezzanine`
 through the repo-owned `just` workflow. Do not start ad hoc Temporal processes
 or rely on the `temporal` CLI as the implementation runbook.
 
 ## Native Temporal development substrate
 
-Temporal runtime development is managed from `/home/home/p/g/n/mezzanine` through the repo-owned `just` workflow, not by manually starting ad hoc Temporal processes.
+Temporal runtime development is managed from `mezzanine` through the repo-owned `just` workflow, not by manually starting ad hoc Temporal processes.
 
 Use:
 
 ```bash
-cd /home/home/p/g/n/mezzanine
+cd ../mezzanine
 just dev-up
 just dev-status
 just dev-logs
@@ -283,8 +283,8 @@ Operational rules:
   classification data, trace facts, receipt facts, or adapter evidence. Generic
   semantic routing must use manifest, action, authority, and lease refs.
 - OuterBrain does not own GitHub or Linear live commands. If a product or proof
-  command exercises those providers through an OuterBrain path, prefix it with
-  `~/scripts/with_bash_secrets`.
+  command exercises those providers through an OuterBrain path, configure
+  provider credentials first.
 - Local development uses `mix deps.get`, `mix ci`, package-local tests, and the
   Mezzanine-owned Temporal workflow only when a cross-repo proof requires it.
 - Evidence is emitted through semantic journal tests, restart-durability

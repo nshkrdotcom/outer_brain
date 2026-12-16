@@ -32,11 +32,7 @@ to provider facts through lower receipts, but credential material stays in Jido
 Integration leases and product/live commands.
 
 If a proof command reaches GitHub or Linear through an OuterBrain-backed product
-path, prefix it with:
-
-```bash
-~/scripts/with_bash_secrets
-```
+path, configure provider credentials first.
 
 ## Tenant, Observability, And Replay
 

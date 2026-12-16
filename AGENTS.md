@@ -33,7 +33,7 @@ Temporal CLI is implicitly available on this workstation as `temporal` for local
 
 ## Native Temporal development substrate
 
-When Temporal runtime behavior is required, use the stack substrate in `/home/home/p/g/n/mezzanine`:
+When Temporal runtime behavior is required, use the stack substrate in `mezzanine`:
 
 ```bash
 just dev-up
